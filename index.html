@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MessGuard - Hygiene & Safety</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts for a clean, professional look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        /* Custom styles to complement Tailwind */
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Active tab underline */
+        .tab-active {
+            border-bottom: 3px solid #10b981;
+            color: #10b981;
+        }
+
+        /* Fade-in animation for modals */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .fade-in {
+            animation: fadeIn 0.2s ease-out forwards;
+        }
+        
+        /* Custom scrollbar */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="bg-slate-100">
+
+    <div id="app-container" class="max-w-xl mx-auto h-screen bg-white shadow-lg flex flex-col">
+        
+        <!-- App Header -->
+        <header class="bg-white p-4 sticky top-0 z-10 text-center">
+            <h1 class="text-2xl font-bold text-emerald-600">MessGuard</h1>
+            <p class="text-sm text-slate-500">Digital Hygiene & Safety Monitoring</p>
+        </header>
+
+        <!-- Navigation Tabs -->
+        <nav class="bg-white border-b border-slate-200 flex justify-around sticky top-[76px] z-10">
+            <button onclick="navigate('dashboard')" id="tab-dashboard" class="nav-tab tab-active w-full py-3 font-semibold text-sm transition-colors">Dashboard</button>
+            <button onclick="navigate('audit')" id="tab-audit" class="nav-tab text-slate-500 w-full py-3 font-semibold text-sm transition-colors">Audit Log</button>
+            <button onclick="navigate('feedback')" id="tab-feedback" class="nav-tab text-slate-500 w-full py-3 font-semibold text-sm transition-colors">Student Feedback</button>
+        </nav>
+
+        <!-- Main Content Area -->
+        <main id="main-content" class="flex-grow overflow-y-auto p-4 md:p-6 bg-slate-50">
+            <!-- Screens will be injected here by JavaScript -->
+        </main>
+    </div>
+
+    <!-- Photo Upload/View Modal -->
+    <div id="photo-modal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4 fade-in">
+        <div class="bg-white rounded-xl shadow-lg p-6 w-full max-w-sm">
+            <h3 id="photo-modal-title" class="font-bold text-lg mb-4 text-center">Upload Proof</h3>
+            <div id="modal-content-area">
+                <!-- Content for upload or view -->
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const mainContent = document.getElementById('main-content');
+        const navTabs = document.querySelectorAll('.nav-tab');
+        const photoModal = document.getElementById('photo-modal');
+        const photoModalTitle = document.getElementById('photo-modal-title');
+        const modalContentArea = document.getElementById('modal-content-area');
+
+        // --- MOCK DATA & APP STATE ---
+        let state = {
+            currentPage: 'dashboard',
+            tasks: [
+                { id: 1, title: 'Clean Cooking Surfaces', schedule: 'Daily', status: 'pending', area: 'Kitchen' },
+                { id: 2, title: 'Check Food Storage Temperatures', schedule: 'Daily', status: 'pending', area: 'Storage' },
+                { id: 3, title: 'Sanitize Utensils & Trays', schedule: 'Daily', status: 'pending', area: 'Serving' },
+                { id: 4, title: 'Weekly Pest Control Check', schedule: 'Weekly', status: 'pending', area: 'General' },
+                { id: 5, title: 'Deep Clean Refrigerators', schedule: 'Weekly', status: 'completed', area: 'Storage' },
+                { id: 6, title: 'Sweep & Mop Floors', schedule: 'Daily', status: 'pending', area: 'Kitchen' },
+            ],
+            auditLog: JSON.parse(localStorage.getItem('messGuardAuditLog')) || [
+                { taskId: 5, taskTitle: 'Deep Clean Refrigerators', user: 'Staff A', timestamp: new Date(Date.now() - 86400000).toISOString(), photo: 'https://placehold.co/400x300/e2e8f0/475569?text=Clean+Fridge' }
+            ],
+            feedback: JSON.parse(localStorage.getItem('messGuardFeedback')) || [
+                { id: 1, type: 'Unclean Tables', comment: 'Tables in the main dining hall were sticky.', status: 'new', timestamp: new Date(Date.now() - 3600000).toISOString() }
+            ]
+        };
+        
+        // --- SCREEN TEMPLATES ---
+        const screens = {
+            dashboard: () => `
+                <div class="space-y-4">
+                    ${state.feedback.filter(f => f.status === 'new').length > 0 ? `
+                        <div class="bg-red-100 border-l-4 border-red-500 text-red-700 p-4 rounded-md" role="alert">
+                            <p class="font-bold">New Student Feedback Received!</p>
+                            <p>Check the "Student Feedback" tab for details.</p>
+                        </div>
+                    ` : ''}
+                    <h2 class="text-xl font-bold text-slate-800">Today's Tasks</h2>
+                    ${renderTasks()}
+                </div>
+            `,
+            audit: () => `
+                <div>
+                    <h2 class="text-xl font-bold text-slate-800 mb-4">Completed Task Log</h2>
+                    <div class="space-y-3">
+                        ${state.auditLog.length > 0 ? state.auditLog.slice().reverse().map(log => `
+                            <div class="bg-white p-4 rounded-lg shadow-sm border border-slate-200">
+                                <div class="flex justify-between items-start">
+                                    <div>
+                                        <p class="font-semibold">${log.taskTitle}</p>
+                                        <p class="text-xs text-slate-500">Completed by ${log.user} on ${new Date(log.timestamp).toLocaleString()}</p>
+                                    </div>
+                                    <button onclick="viewPhoto('${log.photo}', '${log.taskTitle}')" class="text-emerald-600 hover:text-emerald-800 transition-colors">
+                                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('') : '<p class="text-slate-500 text-center py-4">No completed tasks in the log yet.</p>'}
+                    </div>
+                </div>
+            `,
+            feedback: () => `
+                <div>
+                    <div class="bg-blue-100 border-t-4 border-blue-500 rounded-b text-blue-900 px-4 py-3 shadow-md mb-6" role="alert">
+                      <div class="flex">
+                        <div class="py-1"><svg class="fill-current h-6 w-6 text-blue-500 mr-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M2.93 17.07A10 10 0 1 1 17.07 2.93 10 10 0 0 1 2.93 17.07zm12.73-1.41A8 8 0 1 0 4.34 4.34a8 8 0 0 0 11.32 11.32zM9 11V9h2v6H9v-4zm0-6h2v2H9V5z"/></svg></div>
+                        <div>
+                          <p class="font-bold">Report an Issue</p>
+                          <p class="text-sm">Help us improve! Submit anonymous feedback about mess hygiene or food safety.</p>
+                        </div>
+                      </div>
+                    </div>
+                    <form onsubmit="submitFeedback(event)">
+                        <div class="mb-4">
+                            <label for="feedback-type" class="block text-sm font-medium text-slate-700">Issue Type</label>
+                            <select id="feedback-type" required class="mt-1 block w-full p-2 border border-slate-300 rounded-md shadow-sm focus:outline-none focus:ring-emerald-500 focus:border-emerald-500">
+                                <option>Unclean Tables/Surfaces</option>
+                                <option>Poor Food Quality</option>
+                                <option>Unhygienic Food Handling</option>
+                                <option>Pest Sighting</option>
+                                <option>Other</option>
+                            </select>
+                        </div>
+                        <div class="mb-4">
+                            <label for="feedback-comment" class="block text-sm font-medium text-slate-700">Comments (Optional)</label>
+                            <textarea id="feedback-comment" rows="3" class="mt-1 block w-full p-2 border border-slate-300 rounded-md shadow-sm focus:outline-none focus:ring-emerald-500 focus:border-emerald-500" placeholder="Provide more details..."></textarea>
+                        </div>
+                        <button type="submit" class="w-full bg-emerald-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-emerald-700 transition-colors">Submit Anonymously</button>
+                    </form>
+                    
+                    <h3 class="text-lg font-bold text-slate-800 mt-8 mb-4">Recent Feedback Log</h3>
+                    <div class="space-y-3">
+                    ${state.feedback.slice().reverse().map(item => `
+                        <div class="bg-white p-3 rounded-lg shadow-sm border ${item.status === 'new' ? 'border-red-300' : 'border-slate-200'}">
+                            <p class="font-semibold">${item.type}</p>
+                            ${item.comment ? `<p class="text-sm text-slate-600 italic">"${item.comment}"</p>` : ''}
+                            <p class="text-xs text-slate-400 mt-1">${new Date(item.timestamp).toLocaleString()}</p>
+                        </div>
+                    `).join('')}
+                    </div>
+                </div>
+            `
+        };
+        
+        // --- RENDER & UI LOGIC ---
+        function renderTasks() {
+            const pendingTasks = state.tasks.filter(t => t.status === 'pending');
+            if (pendingTasks.length === 0) {
+                return `<div class="text-center py-8 bg-emerald-100 text-emerald-800 rounded-lg">
+                    <p class="font-bold text-lg">All tasks completed for today!</p>
+                    <p class="text-sm">Great job, team!</p>
+                </div>`;
+            }
+            return pendingTasks.map(task => `
+                <div class="bg-white p-4 rounded-lg shadow-sm border border-slate-200 flex justify-between items-center">
+                    <div>
+                        <p class="font-semibold text-slate-800">${task.title}</p>
+                        <p class="text-xs text-white bg-slate-400 px-2 py-0.5 rounded-full inline-block mt-1">${task.area}</p>
+                    </div>
+                    <button onclick="openUploadModal(${task.id})" class="bg-emerald-500 text-white font-bold py-2 px-4 rounded-lg hover:bg-emerald-600 transition-colors text-sm">Complete</button>
+                </div>
+            `).join('');
+        }
+
+        function navigate(page) {
+            state.currentPage = page;
+            mainContent.innerHTML = screens[page]();
+            
+            navTabs.forEach(tab => {
+                tab.classList.remove('tab-active', 'text-slate-500');
+                if (tab.id === `tab-${page}`) {
+                    tab.classList.add('tab-active');
+                } else {
+                    tab.classList.add('text-slate-500');
+                }
+            });
+            if (page === 'feedback') {
+                // Mark feedback as read when viewed
+                state.feedback.forEach(f => f.status = 'read');
+                saveState();
+            }
+        }
+        
+        // --- MODAL LOGIC ---
+        function openUploadModal(taskId) {
+            photoModalTitle.textContent = 'Upload Photographic Proof';
+            const task = state.tasks.find(t => t.id === taskId);
+            modalContentArea.innerHTML = `
+                <p class="text-center text-slate-600 mb-4">Task: <span class="font-semibold">${task.title}</span></p>
+                <div class="bg-slate-100 border-2 border-dashed border-slate-300 rounded-lg p-8 text-center">
+                    <p class="text-slate-500">Simulating file upload...</p>
+                    <p class="text-xs text-slate-400 mt-2">In a real app, you would select a photo here.</p>
+                </div>
+                <div class="flex gap-4 mt-6">
+                    <button onclick="closeModal()" class="w-full bg-slate-200 text-slate-800 font-semibold py-2 px-4 rounded-lg hover:bg-slate-300">Cancel</button>
+                    <button onclick="completeTask(${taskId})" class="w-full bg-emerald-500 text-white font-semibold py-2 px-4 rounded-lg hover:bg-emerald-600">Confirm</button>
+                </div>
+            `;
+            photoModal.classList.remove('hidden');
+        }
+
+        function viewPhoto(photoUrl, taskTitle) {
+            photoModalTitle.textContent = taskTitle;
+            modalContentArea.innerHTML = `
+                <img src="${photoUrl}" alt="Proof for ${taskTitle}" class="rounded-lg mb-4 w-full h-auto object-cover">
+                <button onclick="closeModal()" class="w-full bg-slate-200 text-slate-800 font-semibold py-2 px-4 rounded-lg hover:bg-slate-300">Close</button>
+            `;
+            photoModal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            photoModal.classList.add('hidden');
+        }
+
+        // --- CORE FUNCTIONALITY ---
+        function completeTask(taskId) {
+            const task = state.tasks.find(t => t.id === taskId);
+            task.status = 'completed';
+            
+            state.auditLog.push({
+                taskId: task.id,
+                taskTitle: task.title,
+                user: 'Staff B', // Mock user
+                timestamp: new Date().toISOString(),
+                photo: `https://placehold.co/400x300/e2e8f0/475569?text=Proof+${taskId}` // Mock photo
+            });
+            
+            saveState();
+            closeModal();
+            navigate('dashboard'); // Re-render dashboard
+        }
+
+        function submitFeedback(event) {
+            event.preventDefault();
+            const type = document.getElementById('feedback-type').value;
+            const comment = document.getElementById('feedback-comment').value;
+            
+            state.feedback.push({
+                id: Date.now(),
+                type: type,
+                comment: comment,
+                status: 'new',
+                timestamp: new Date().toISOString()
+            });
+            
+            saveState();
+            alert('Thank you! Your feedback has been submitted anonymously.');
+            event.target.reset(); // Clear the form
+            navigate('feedback'); // Re-render feedback page
+        }
+
+        // --- DATA PERSISTENCE ---
+        function saveState() {
+            localStorage.setItem('messGuardAuditLog', JSON.stringify(state.auditLog));
+            localStorage.setItem('messGuardFeedback', JSON.stringify(state.feedback));
+        }
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            navigate('dashboard');
+        });
+        
+        // Close modal on outside click
+        photoModal.addEventListener('click', (e) => {
+            if (e.target === photoModal) {
+                closeModal();
+            }
+        });
+
+    </script>
+</body>
+</html>
